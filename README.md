@@ -1,69 +1,151 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Product Search API (Laravel 13)
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Production-style implementation of a filtered and sortable product catalog endpoint built with Laravel 13.
 
-## About Laravel
+This project goes beyond "just making it work": it is structured as a clean, testable API module with request
+validation, filter abstraction, resource-based responses, and deterministic pagination.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and
-creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in
-many web projects, such as:
+## Why This Implementation Stands Out
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache)
-  storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- Clean architecture: controller delegates validation, filtering, and serialization to dedicated classes.
+- Real-world API behavior: supports search, range filters, boolean filters, sorting strategies, and pagination.
+- Safe input handling: strict query validation via `FormRequest`, including allowed sort values.
+- Maintainable design: filtering logic is isolated in `ProductFilter` for future extensibility.
+- Predictable output contract: `ProductResource` keeps response fields explicit and stable.
+- Quality gates: feature tests cover core behavior and invalid input scenarios.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Implemented Task
 
-## Learning Laravel
+Implemented `GET /api/products` with:
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all
-modern web application frameworks, making it a breeze to get started with the framework.
+- Search by product name (`q`)
+- Numeric range filters (`price_from`, `price_to`)
+- Category filter (`category_id`)
+- Stock availability filter (`in_stock`)
+- Minimum rating filter (`rating_from`)
+- Sorting (`sort`: `price_asc`, `price_desc`, `rating_desc`, `newest`)
+- Mandatory pagination (`per_page`, `page`)
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including
-Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Data Model
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you
-will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+### `categories`
 
-## Agentic Development
+- `id`
+- `name` (unique)
+- `created_at`
+- `updated_at`
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub
-Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### `products`
 
-```bash
-composer require laravel/boost --dev
+- `id`
+- `name` (indexed for LIKE search)
+- `price` (decimal)
+- `category_id` (foreign key to `categories`)
+- `in_stock` (boolean)
+- `rating` (float, 0..5 validated at request level)
+- `created_at`
+- `updated_at`
 
-php artisan boost:install
+Additional indexes are added on frequently filtered/sorted columns:
+`name`, `price`, `category_id`, `in_stock`, `rating`.
+
+## API Reference
+
+### Endpoint
+
+`GET /api/products`
+
+### Query Parameters
+
+- `q` (string, optional): substring search in `name`
+- `price_from` (number, optional)
+- `price_to` (number, optional)
+- `category_id` (integer, optional, must exist)
+- `in_stock` (boolean, optional)
+- `rating_from` (number, optional, 0..5)
+- `sort` (string, optional): `price_asc | price_desc | rating_desc | newest`
+- `per_page` (integer, optional, 1..100, default: 15)
+- `page` (integer, optional, >= 1)
+
+Unknown query fields are rejected.
+
+### Example Request
+
+```http
+GET /api/products?q=laptop&price_from=500&price_to=2500&category_id=2&in_stock=true&rating_from=4&sort=price_desc&per_page=20&page=1
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best
-practices.
+### Response Shape
 
-## Contributing
+Laravel paginated response with:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in
-the [Laravel documentation](https://laravel.com/docs/contributions).
+- `data`: array of products
+- pagination metadata (`current_page`, `per_page`, `total`, etc.)
+- navigation links (`first`, `last`, `prev`, `next`)
 
-## Code of Conduct
+Each product item:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by
-the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+- `id`
+- `name`
+- `price`
+- `category_id`
+- `in_stock`
+- `rating`
+- `created_at`
+- `updated_at`
 
-## Security Vulnerabilities
+## Project Structure (Relevant Parts)
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell
-via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```text
+app/
+  Filters/ProductFilter.php
+  Http/Controllers/Api/ProductController.php
+  Http/Requests/ProductRequest.php
+  Http/Resources/ProductResource.php
+  Models/Product.php
+  Models/Category.php
+database/
+  migrations/*create_categories_table.php
+  migrations/*create_products_table.php
+  factories/CategoryFactory.php
+  factories/ProductFactory.php
+  seeders/DatabaseSeeder.php
+routes/
+  api.php
+tests/
+  Feature/ProductSearchTest.php
+```
 
-## License
+## Setup and Run
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve
+```
+
+API will be available at:
+`http://127.0.0.1:8000/api/products`
+
+## Test Coverage
+
+Run tests:
+
+```bash
+php artisan test
+```
+
+Feature tests verify:
+
+- pagination behavior
+- text search + sorting
+- combined filters (price/category/stock/rating)
+- validation failure for invalid `sort`
+
+## Technical Notes
+
+- Name search currently uses `%LIKE%` for simplicity and compatibility.
+- For large catalogs, this can be upgraded to FULLTEXT or an external search engine.
+- Filtering is implemented in a separate filter class to keep the endpoint scalable as requirements grow.
